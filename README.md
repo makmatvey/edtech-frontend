@@ -1,4 +1,4 @@
-# Класна — проект для хакатона в сфере E
+# Класна — проект для хакатона в сфере EdTech
 
 ![React](https://img.shields.io/badge/React-18-blue?logo=react)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
