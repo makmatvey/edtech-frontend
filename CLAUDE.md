@@ -46,8 +46,11 @@ eior.by, e-vedy, lingvo, «апп-бокс». Сайты `*.adu.by` с ПК по
 - При rebase OneDrive может заблокировать `.git/rebase-merge` → `rm -rf .git/rebase-merge`.
 
 **Проверка перед коммитом**
-- `cd client && npx tsc --noEmit -p .` и `cd server && npx tsc --noEmit -p .`
-- `npm test` (сейчас **41 тест**, все зелёные).
+- `npx tsc -b --force` из корня — `tsc --noEmit -p .` **не** ловит часть ошибок
+  (например, несовпадение типов между воркспейсами), а `tsc -b` ловит.
+  Если сборка выдаёт странный единственный экран без файла — удалить
+  `tsconfig.tsbuildinfo` и повторить: инкрементальный кэш врёт.
+- `npm test` (сейчас **51 тест**, все зелёные).
 - Браузер: Playwright из `C:/Users/User/Documents/university-finder/node_modules/playwright`, скрипты — в scratchpad.
   Вход: `POST /api/auth/login {login,password,role}` → токен в `localStorage["klasna.token"]`.
   `page.evaluate` принимает **один** аргумент (несколько — оборачивать в объект).
@@ -57,8 +60,11 @@ eior.by, e-vedy, lingvo, «апп-бокс». Сайты `*.adu.by` с ПК по
 ## 3. Стек и запуск
 
 - **Node.js ≥ 22.13** (встроенный `node:sqlite`, нативных модулей нет). Монорепо npm workspaces: `server`, `client`.
-- **Сервер**: Express 4 + TypeScript, `node:sqlite` (WAL), JWT (12 ч), bcryptjs, zod. В разработке — `tsx watch`.
-- **Клиент**: Vite + React 18 + TypeScript, react-router, lucide-react, шрифты `@fontsource` (Golos Text, Caveat), без CDN.
+- **Сервер**: Express 4 + TypeScript, `node:sqlite` (WAL), JWT (12 ч), bcryptjs, zod 4. В разработке — `tsx watch`.
+  В zod 4 `z.unknown()` **не** пропускает отсутствующее поле: необязательные
+  поля требуют явного `.optional()`, иначе запрос отвергается как 400.
+- **Клиент**: Vite 8 + React 18 + TypeScript, react-router-dom 7, lucide-react, шрифты `@fontsource` (Golos Text, Caveat), без CDN.
+  В react-router 7 флаги `future` из v6 больше не принимаются — поведение v7 включено по умолчанию.
 
 | Команда | Что делает |
 |---|---|
@@ -132,7 +138,8 @@ Dockerfile, docker-compose.example.yml   production-образ, пример н�
 - **/api/student**: `overview`, `grades`, `schedule` (дневник), `homework`, `PUT homework/:lessonId` (отметка «сделано»),
   `POST homework/:lessonId/check` (самопроверка), `POST quiz/daily`, `POST quiz/:id/submit`, `classmates/:id` (карточка, только свой класс),
   `streak`, `library`, `materials/:section`, `exam` + `POST exam/:subjectId` (только 10–11, `requireSenior`), `notifications`,
-  `tasks`, `tasks/:assignmentId`, `POST tasks/:assignmentId/submit` (интерактивные задания от учителя).
+  `tasks`, `tasks/:assignmentId`, `POST tasks/:assignmentId/submit` (интерактивные задания от учителя:
+  балл считает сервер, тело — `{answers, seed}`, клиентские `score`/`total` не принимаются).
 - **/materials/*** — файлы из `materials/`, только вошедшим: `Authorization: Bearer` или `?token=` (теги video/img/iframe не шлют заголовки).
 
 **Таблицы**: users, classes, class_students, subjects, teacher_assignments, schedule_slots, textbooks, curriculum_topics, lessons,
@@ -156,6 +163,14 @@ Sync для существующих баз в `ensure-db.ts`: `syncExtraCurricu
 для 10–11 — банк 11 (`quizBankGrade`). Правильные ответы не уходят в браузер; проверка в транзакции на сервере.
 Квиз дня детерминирован (сид: ученик + дата + номер попытки) и без гонки (`startDailyQuiz` возвращает открытую попытку).
 Самопроверка ДЗ сама отмечает ДЗ выполненным.
+
+**Интерактивные задания** (`services/task-check.ts`). Пять типов: `choice`, `pairs`, `gaps`, `order`, `groups`.
+Сервер при открытии задания выдаёт `seed` (один и тот же при перезагрузке, хранится в `task_attempts.seed`) и отдаёт данные
+через `publicTaskData` — правильные ответы (`choice.correct`) и ответы пропусков в браузер не уходят. Балл считает
+`checkTask` по тем же `seed` и данным; присланные клиентом `score`/`total` игнорируются. Формат ответов: `choice` — исходные
+индексы вариантов, `pairs` — `{лево: право}` (верно при равенстве), `order` — массив исходных индексов, `groups` — `{«gi-ii»: группа}`,
+`gaps` — массив строк (сравнение через `normAnswer`: регистр, «ё», пробелы, хвостовая пунктуация). Повреждённые вопросы не идут
+ни в числитель, ни в знаменатель; если валидных нет — 400 «В задании нет вопросов для проверки».
 
 **Стрик.** День засчитывается только за квиз дня или самопроверку ДЗ с ≥ 60 % верных (`PASS_RATIO`). Выходные/каникулы не рвут серию,
 одна «заморозка» в неделю. Хранятся только факты в `streak_days`; серия считается функцией `streakState`. Значки, XP, рейтинг класса.
