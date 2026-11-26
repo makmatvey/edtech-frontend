@@ -57,9 +57,9 @@ export function StreakHero({ current, todayDone, atRisk, week, onStart, nextBadg
             ))}
           </div>
           {!todayDone ? (
-            <button className="btn btn-lg" onClick={onStart}><Play size={16} /> Пройти квиз дня</button>
+            <button type="button" className="btn btn-lg" onClick={onStart}><Play size={16} /> Пройти квиз дня</button>
           ) : (
-            <button className="btn" onClick={onStart}>Потренироваться ещё</button>
+            <button type="button" className="btn" onClick={onStart}>Потренироваться ещё</button>
           )}
         </div>
       </div>
@@ -140,7 +140,7 @@ export function StreakStrip({ current, todayDone, atRisk, week, onStart, nextBad
             </>
           ) : (
             <>
-              <button className="btn btn-primary btn-lg ss-go" onClick={onStart}>
+              <button type="button" className="btn btn-primary btn-lg ss-go" onClick={onStart}>
                 <Play size={16} /> {atRisk ? "Сохранить серию" : current ? "Пройти квиз дня" : "Зажечь огонёк"}
               </button>
               <small>{dailySize} вопросов · ≈ 2 мин · до +{10 + dailySize * 2} XP</small>

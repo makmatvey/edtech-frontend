@@ -14,7 +14,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
           <AlertTriangle size={32} color="var(--amber)" />
           <h1 style={{ fontSize: 22 }}>Страница не загрузилась</h1>
           <p className="ink-2">Произошла ошибка в интерфейсе. Данные не потеряны — обновите страницу, чтобы продолжить.</p>
-          <button className="btn btn-primary" onClick={() => location.reload()}><RotateCw size={16} /> Обновить страницу</button>
+          <button type="button" className="btn btn-primary" onClick={() => location.reload()}><RotateCw size={16} /> Обновить страницу</button>
         </div>
       </div>
     );

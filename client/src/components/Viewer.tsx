@@ -54,7 +54,7 @@ function Viewer({ item, onClose }: { item: ViewItem; onClose: () => void }) {
             <span className="ellipsis">{item.subtitle ?? KIND_LABEL[item.kind]}</span>
           </div>
           <a className="btn btn-sm" href={src} download={fileName}><Download size={15} /> <span className="hide-sm">Скачать</span></a>
-          <button ref={closeRef} className="btn btn-sm btn-ghost btn-icon" onClick={onClose} aria-label="Закрыть"><X size={18} /></button>
+          <button type="button" ref={closeRef} className="btn btn-sm btn-ghost btn-icon" onClick={onClose} aria-label="Закрыть"><X size={18} /></button>
         </header>
         <div className="viewer-body">
           {item.kind === "pdf" && <iframe src={`${src}#view=FitH`} title={item.title} />}

@@ -92,7 +92,7 @@ export function Quiz({ startPath, startBody, title, onFinished, onClose }: {
     return () => window.removeEventListener("keydown", onKey);
   }, [hotkeys]);
 
-  if (error) return <div className="quiz stack"><ErrorBox message={error} onRetry={start} /><button className="btn" onClick={onClose}>Закрыть</button></div>;
+  if (error) return <div className="quiz stack"><ErrorBox message={error} onRetry={start} /><button type="button" className="btn" onClick={onClose}>Закрыть</button></div>;
   if (!data || !q) return <div className="quiz"><div className="skeleton" style={{ height: 320 }} /></div>;
 
   if (result) {
@@ -149,9 +149,9 @@ export function Quiz({ startPath, startBody, title, onFinished, onClose }: {
         </div>
         <div className="row" style={{ marginTop: 20, justifyContent: "center" }}>
           {!result.passed && (data.mode === "daily" || data.mode === "exam") && (
-            <button className="btn btn-primary" onClick={start}><RotateCcw size={16} /> {data.mode === "exam" ? "Новый вариант" : "Новый квиз"}</button>
+            <button type="button" className="btn btn-primary" onClick={start}><RotateCcw size={16} /> {data.mode === "exam" ? "Новый вариант" : "Новый квиз"}</button>
           )}
-          <button className={`btn ${result.passed ? "btn-primary" : ""}`} onClick={onClose}>Готово</button>
+          <button type="button" className={`btn ${result.passed ? "btn-primary" : ""}`} onClick={onClose}>Готово</button>
         </div>
       </div>
     );
@@ -179,7 +179,7 @@ export function Quiz({ startPath, startBody, title, onFinished, onClose }: {
       ) : (
         <div className="options" role="radiogroup" aria-labelledby={`q-${q.id}`}>
           {q.options.map((o, k) => (
-            <button key={k} type="button" className="option" role="radio" aria-checked={chosen === k}
+            <button type="button" key={k} className="option" role="radio" aria-checked={chosen === k}
               onClick={() => setAnswers((a) => a.map((x, j) => (j === i ? k : x)))}
               style={{ "--c": q.color } as CSSProperties}>
               <span className="k">{KEYS[k]}</span>
@@ -191,8 +191,8 @@ export function Quiz({ startPath, startBody, title, onFinished, onClose }: {
       <div className="row" style={{ marginTop: 20 }}>
         <span className="tiny muted hide-sm">{isShort ? <>Регистр и пробелы не важны · <span className="kbd">Enter</span> — дальше</> : <>Подсказка: клавиши <span className="kbd">1</span>–<span className="kbd">4</span> и <span className="kbd">Enter</span></>}</span>
         <div className="row" style={{ marginLeft: "auto" }}>
-          {i > 0 && <button className="btn" onClick={() => setI(i - 1)}>Назад</button>}
-          <button className="btn btn-primary" disabled={!answered || sending} onClick={next}>
+          {i > 0 && <button type="button" className="btn" onClick={() => setI(i - 1)}>Назад</button>}
+          <button type="button" className="btn btn-primary" disabled={!answered || sending} onClick={next}>
             {last ? (sending ? "Проверяем…" : "Проверить") : "Дальше"} <ArrowRight size={16} />
           </button>
         </div>

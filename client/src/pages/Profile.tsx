@@ -123,8 +123,8 @@ export default function ProfilePage() {
                 )}
                 <div className="row wrap" style={{ gap: 8, justifyContent: "center", marginTop: 14 }}>
                   <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => onFile(e.target.files?.[0])} />
-                  <button className="btn btn-sm" disabled={busy} onClick={() => file.current?.click()}><Camera size={15} /> {d.avatar ? "Сменить фото" : "Добавить фото"}</button>
-                  {d.avatar && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => save({ avatar: null }, "Фото удалено")} aria-label="Удалить фото"><Trash2 size={15} /></button>}
+                  <button type="button" className="btn btn-sm" disabled={busy} onClick={() => file.current?.click()}><Camera size={15} /> {d.avatar ? "Сменить фото" : "Добавить фото"}</button>
+                  {d.avatar && <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => save({ avatar: null }, "Фото удалено")} aria-label="Удалить фото"><Trash2 size={15} /></button>}
                 </div>
               </div>
             </div>
@@ -138,7 +138,7 @@ export default function ProfilePage() {
                 <section className="pf-custom" aria-label="Оформление профиля">
                   <div className="pf-tabs" role="tablist">
                     {([["bg", "Фон"], ["frame", "Рамка"]] as [Tab, string][]).map(([k, l]) => (
-                      <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>
+                      <button type="button" key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>
                     ))}
                   </div>
                   <p className="pf-note">

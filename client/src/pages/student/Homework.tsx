@@ -176,7 +176,7 @@ export default function StudentHomework() {
                               </span>
                             </span>
                             <span className="sheet-side">
-                              <button className="btn btn-sm btn-primary" onClick={() => void openTask(t)}>
+                              <button type="button" className="btn btn-sm btn-primary" onClick={() => void openTask(t)}>
                                 <Puzzle size={15} /> {t.done ? "Ещё раз" : "Выполнить"}
                               </button>
                             </span>
@@ -228,7 +228,7 @@ export default function StudentHomework() {
                             </span>
                             {it.canCheck && (
                               <span className="sheet-side">
-                                <button className="btn btn-sm" onClick={() => setCheck(it)}><ListChecks size={15} /> Проверить себя</button>
+                                <button type="button" className="btn btn-sm" onClick={() => setCheck(it)}><ListChecks size={15} /> Проверить себя</button>
                               </span>
                             )}
                           </div>

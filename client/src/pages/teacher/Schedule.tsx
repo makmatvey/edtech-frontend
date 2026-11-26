@@ -16,10 +16,10 @@ export function WeekNav({ week, prev, next, onChange, today }: { week: string; p
   const thisWeek = week <= today && today <= addDays(week, 6);
   return (
     <div className="row">
-      <button className="btn btn-icon" onClick={() => onChange(prev)} aria-label="Предыдущая неделя"><ChevronLeft size={18} /></button>
+      <button type="button" className="btn btn-icon" onClick={() => onChange(prev)} aria-label="Предыдущая неделя"><ChevronLeft size={18} /></button>
       <span className="strong num" style={{ minWidth: 150, textAlign: "center" }}>{fmtDayShort(week)} — {fmtDayShort(addDays(week, 4))}</span>
-      <button className="btn btn-icon" onClick={() => onChange(next)} aria-label="Следующая неделя"><ChevronRight size={18} /></button>
-      {!thisWeek && <button className="btn" onClick={() => onChange(today)}><CalendarCheck2 size={16} /> Эта неделя</button>}
+      <button type="button" className="btn btn-icon" onClick={() => onChange(next)} aria-label="Следующая неделя"><ChevronRight size={18} /></button>
+      {!thisWeek && <button type="button" className="btn" onClick={() => onChange(today)}><CalendarCheck2 size={16} /> Эта неделя</button>}
     </div>
   );
 }

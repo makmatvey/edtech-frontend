@@ -52,7 +52,7 @@ export default function StudentExam() {
                     <b>{recent.name} · {nextVariant.title}</b>
                     <span>Часть А — {d.examSize - d.partB} {plural(d.examSize - d.partB, "задание", "задания", "заданий")} с выбором, часть В — {d.partB} с кратким ответом{recent.best != null ? ` · ваш лучший результат ${recent.best} %` : ""}</span>
                   </span>
-                  <button className="btn btn-primary" onClick={() => setActive({ subject: recent, variant: nextVariant })}>
+                  <button type="button" className="btn btn-primary" onClick={() => setActive({ subject: recent, variant: nextVariant })}>
                     Начать вариант <ArrowRight size={16} />
                   </button>
                 </section>
@@ -96,7 +96,7 @@ export default function StudentExam() {
                               const st = s.variantStats[v.id];
                               const tried = (st?.attempts ?? 0) > 0;
                               return (
-                                <button key={v.id} type="button" className={`exam-var-chip ${tried ? "tried" : ""}`}
+                                <button type="button" key={v.id} className={`exam-var-chip ${tried ? "tried" : ""}`}
                                   onClick={() => setActive({ subject: s, variant: v })}
                                   title={tried ? `${v.title}: лучший результат ${st!.best} %` : `${v.title}: ещё не решали`}
                                   aria-label={`${s.name}, ${v.title}${tried ? `, лучший результат ${st!.best} %` : ""}`}>
@@ -111,7 +111,7 @@ export default function StudentExam() {
                           {s.materials.length > 0 && (
                             <span className="flip-links exam-mats">
                               {s.materials.map((m) => (
-                                <button key={m.id} type="button" className="btn btn-sm" onClick={() => view({ title: m.title, url: m.url, kind: m.kind, subtitle: s.name })}>
+                                <button type="button" key={m.id} className="btn btn-sm" onClick={() => view({ title: m.title, url: m.url, kind: m.kind, subtitle: s.name })}>
                                   {m.kind === "video" ? <Clapperboard size={14} /> : <FileText size={14} />} {m.title}
                                 </button>
                               ))}

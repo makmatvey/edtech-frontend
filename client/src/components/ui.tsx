@@ -97,7 +97,7 @@ export function Seg<T extends string | number>({ value, options, onChange, label
   return (
     <div className="seg" role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={String(o.value)} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
+        <button type="button" key={String(o.value)} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}
@@ -121,7 +121,7 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
       <AlertTriangle size={18} />
       <span style={{ flex: 1 }}>{message}</span>
       {onRetry && (
-        <button className="btn btn-sm" onClick={onRetry}>
+        <button type="button" className="btn btn-sm" onClick={onRetry}>
           <RotateCw size={14} /> Повторить
         </button>
       )}
@@ -170,7 +170,7 @@ export function Modal({ onClose, children, label, className = "" }: { onClose: (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${className}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={ref}>
         <div className="row" style={{ justifyContent: "flex-end", marginBottom: -8 }}>
-          <button className="btn btn-ghost btn-icon btn-sm" onClick={onClose} aria-label="Закрыть"><X size={18} /></button>
+          <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={onClose} aria-label="Закрыть"><X size={18} /></button>
         </div>
         {children}
       </div>

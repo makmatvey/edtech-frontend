@@ -9,14 +9,16 @@ export function StreakPill() {
   const [bump, setBump] = useState(false);
   const prev = useRef<number | null>(null);
   useEffect(() => {
-    if (s && prev.current != null && s.current > prev.current) {
-      setBump(true);
-      const t = setTimeout(() => setBump(false), 700);
-      return () => clearTimeout(t);
-    }
-    if (s) prev.current = s.current;
+    if (!s) return;
+    // Сравниваем с прошлым значением и сразу его запоминаем: если обновление придёт
+    // раньше, чем отработает таймер, анимация не запустится второй раз.
+    const grew = prev.current != null && s.current > prev.current;
+    prev.current = s.current;
+    if (!grew) return;
+    setBump(true);
+    const t = setTimeout(() => setBump(false), 700);
+    return () => clearTimeout(t);
   }, [s]);
-  useEffect(() => { if (s) prev.current = s.current; }, [s]);
   if (!s) return null;
   return (
     <Link to="/s/streak" className={`streak-pill ${s.todayDone ? "" : "out"} ${bump ? "bump" : ""}`}

@@ -161,8 +161,8 @@ function Journal({ d, reload }: { d: Detail; reload: () => void }) {
       <div className="row wrap" style={{ margin: "8px 0 4px" }}>
         <Link to="/t/schedule" className="btn btn-ghost btn-sm"><ArrowLeft size={16} /> К расписанию</Link>
         <div className="row" style={{ marginLeft: "auto" }}>
-          <button className="btn btn-sm" disabled={!d.prevId} onClick={() => go(d.prevId)}><ChevronLeft size={16} /> Предыдущий урок</button>
-          <button className="btn btn-sm" disabled={!d.nextId} onClick={() => go(d.nextId)}>Следующий <ChevronRight size={16} /></button>
+          <button type="button" className="btn btn-sm" disabled={!d.prevId} onClick={() => go(d.prevId)}><ChevronLeft size={16} /> Предыдущий урок</button>
+          <button type="button" className="btn btn-sm" disabled={!d.nextId} onClick={() => go(d.nextId)}>Следующий <ChevronRight size={16} /></button>
         </div>
       </div>
 
@@ -185,7 +185,7 @@ function Journal({ d, reload }: { d: Detail; reload: () => void }) {
             title="Журнал"
             hint={d.canMark ? `${present} из ${d.students.length} на уроке` : `${d.students.length} учащихся`}
             right={d.canMark && (
-              <button className="btn btn-sm" onClick={() => setAtt(Object.fromEntries(d.students.map((s) => [s.id, "present"])))}>
+              <button type="button" className="btn btn-sm" onClick={() => setAtt(Object.fromEntries(d.students.map((s) => [s.id, "present"])))}>
                 <CheckCheck size={15} /> Все на месте
               </button>
             )}
@@ -229,7 +229,7 @@ function Journal({ d, reload }: { d: Detail; reload: () => void }) {
                   </div>
                   <div className="att" role="radiogroup" aria-label={`Посещаемость: ${s.shortName}`}>
                     {ATT.map((a) => (
-                      <button key={a.v} type="button" className={a.cls} disabled={!d.canMark}
+                      <button type="button" key={a.v} className={a.cls} disabled={!d.canMark}
                         aria-pressed={att[s.id] === a.v} title={ATT_FULL[a.v]}
                         onClick={() => setAttendance(s.id, a.v)}>
                         {a.label}
@@ -372,10 +372,10 @@ function Journal({ d, reload }: { d: Detail; reload: () => void }) {
           <span className="small" style={{ flex: 1 }}>
             {!l.marked && d.canMark ? "По умолчанию все отмечены «Был». Отметьте отсутствующих и сохраните журнал" : "Есть несохранённые изменения"}
           </span>
-          <button className="btn btn-sm btn-ghost" style={{ color: "inherit" }} onClick={() => { setAtt(initialAtt); setGrades(initialGrades); setHw(initialHw); setTopicId(initialTopic); }}>
+          <button type="button" className="btn btn-sm btn-ghost" style={{ color: "inherit" }} onClick={() => { setAtt(initialAtt); setGrades(initialGrades); setHw(initialHw); setTopicId(initialTopic); }}>
             <Undo2 size={15} /> Отменить
           </button>
-          <button className="btn btn-sm btn-primary" disabled={saving} onClick={save}><Save size={15} /> {saving ? "Сохраняем…" : "Сохранить"}</button>
+          <button type="button" className="btn btn-sm btn-primary" disabled={saving} onClick={save}><Save size={15} /> {saving ? "Сохраняем…" : "Сохранить"}</button>
         </div>
       )}
     </>
