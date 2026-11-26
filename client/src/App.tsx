@@ -59,7 +59,8 @@ const S = ({ children }: { children: ReactNode }) => <Suspense fallback={<PageSk
 export function App() {
   return (
     <ErrorBoundary>
-    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    {/* v7: флаги future больше не нужны — поведение v7 включено по умолчанию */}
+    <BrowserRouter>
       <AuthProvider>
         <ToastProvider>
           <ViewerProvider>

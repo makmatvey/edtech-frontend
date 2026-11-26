@@ -52,7 +52,9 @@ export const TaskBody = z.object({
   title: txt(120, "название задания"),
   subjectId: z.number().int().positive().nullable().optional(),
   grade: z.number().int().min(1).max(11).nullable().optional(),
-  data: z.unknown(),
+  // В zod v4 `z.unknown()` перестал пропускать отсутствующее поле: без `.optional()`
+  // задание без ключа `data` отвергалось как «неизвестный тип» вместо понятной ошибки.
+  data: z.unknown().optional(),
 }).superRefine((b, ctx) => {
   const r = DATA[b.type].safeParse(b.data);
   if (!r.success) {
@@ -64,7 +66,7 @@ export const TaskBody = z.object({
 });
 
 /** ["questions", 1, "options", 0] → «Вопрос 2, вариант 1» */
-function where(p: (string | number)[]) {
+function where(p: PropertyKey[]) {
   const NAMES: Record<string, string> = { questions: "Вопрос", options: "вариант", pairs: "Пара", items: "Элемент", groups: "Группа" };
   const out: string[] = [];
   for (let k = 0; k < p.length - 1; k++) {

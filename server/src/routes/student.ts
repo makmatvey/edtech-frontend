@@ -532,8 +532,10 @@ studentRouter.post("/tasks/:assignmentId/submit", h((req) => {
   const cls = studentClass(u.id);
   // Балл считает сервер по ответам: клиентские score/total больше не принимаются —
   // иначе ученик мог отправить любой результат, и он попадал учителю.
+  // `z.unknown()` в zod v4 больше не пропускает отсутствующее поле, поэтому `answers`
+  // помечен `.optional()`: пустое тело должно давать 0 баллов (как и раньше), а не 400.
   const { answers, seed } = parse(z.object({
-    answers: z.unknown(),
+    answers: z.unknown().optional(),
     seed: z.number().int().optional(),
   }), req.body ?? {});
   return submitTaskAttempt(u.id, cls.id, intParam(req.params.assignmentId, "assignmentId"), answers, seed ?? 0);
