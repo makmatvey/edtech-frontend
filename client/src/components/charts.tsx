@@ -1,14 +1,24 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtDayShort } from "../lib/format";
 
-/** Ширина контейнера — чтобы рисовать SVG в реальных пикселях (подписи не растягиваются). */
+/**
+ * Ширина контейнера — чтобы рисовать SVG в реальных пикселях (подписи не растягиваются).
+ * Значение округляется и сравнивается с текущим: ResizeObserver срабатывает на любой
+ * сдвиг layout, а без проверки каждый вызов давал бы новый рендер всех графиков страницы.
+ */
 function useWidth(initial = 640) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(initial);
   useEffect(() => {
-    if (!ref.current) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(240, Math.round(e.contentRect.width))));
-    ro.observe(ref.current);
+    const el = ref.current;
+    if (!el) return;
+    const apply = (px: number) => {
+      const next = Math.max(240, Math.round(px));
+      setW((cur) => (cur === next ? cur : next)); // то же число — состояние не меняем и не рендерим
+    };
+    const ro = new ResizeObserver(([e]) => apply(e.contentRect.width));
+    ro.observe(el);
+    apply(el.getBoundingClientRect().width); // ширина до первого срабатывания наблюдателя
     return () => ro.disconnect();
   }, []);
   return [ref, w] as const;

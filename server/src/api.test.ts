@@ -86,6 +86,23 @@ test("вход: неверный пароль, чужая роль, успешн
   assert.equal(me.json.className, "7Б");
 });
 
+test("битый и слишком большой запрос — ошибка клиента, а не «внутренняя ошибка сервера»", async () => {
+  // Раньше такие ошибки express (битый JSON, тело больше 200 КБ) падали в общий обработчик
+  // и отвечали 500, хотя причина в запросе.
+  const broken = await fetch(`${base}/api/auth/login`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: '{"login": "teacher", ',
+  });
+  assert.equal(broken.status, 400, "битый JSON — 400");
+  assert.match((await broken.json()).error, /Некорректный запрос/);
+
+  const huge = await fetch(`${base}/api/auth/login`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ login: "x".repeat(300_000), password: "demo", role: "teacher" }),
+  });
+  assert.equal(huge.status, 413, "слишком большое тело — 413");
+  assert.match((await huge.json()).error, /Слишком большой запрос/);
+});
+
 test("без токена и с чужой ролью — доступ закрыт", async () => {
   assert.equal((await call("GET", "/api/teacher/dashboard")).status, 401);
   const s = await login("student", "student");
@@ -153,6 +170,22 @@ test("журнал: сохранение посещаемости, оценок,
 
   const bad = await call("PUT", `/api/teacher/lessons/${lesson.id}`, t, { grades: [{ studentId: s1.id, kind: "answer", value: 11 }] });
   assert.equal(bad.status, 400);
+
+  // Заведомо огромный список отклоняется, а не валидируется до исчерпания памяти
+  const huge = await call("PUT", `/api/teacher/lessons/${lesson.id}`, t, {
+    attendance: Array.from({ length: 5000 }, (_, i) => ({ studentId: i + 1, status: "present" })),
+  });
+  assert.equal(huge.status, 400, "слишком большой список посещаемости");
+  // Такой список уже не проходит по размеру тела (200 КБ) — это 413, тоже отказ, а не 500
+  const hugeGrades = await call("PUT", `/api/teacher/lessons/${lesson.id}`, t, {
+    grades: Array.from({ length: 5000 }, (_, i) => ({ studentId: i + 1, kind: "answer", value: 5 })),
+  });
+  assert.ok([400, 413].includes(hugeGrades.status), `слишком большой список оценок → ${hugeGrades.status}`);
+  // А список, который по размеру проходит, но превышает предел строк, отклоняет схема
+  const overLimit = await call("PUT", `/api/teacher/lessons/${lesson.id}`, t, {
+    grades: Array.from({ length: 101 }, (_, i) => ({ studentId: i + 1, kind: "answer", value: 5 })),
+  });
+  assert.equal(overLimit.status, 400, "больше 100 оценок в одном уроке не принимаем");
 
   const save = await call("PUT", `/api/teacher/lessons/${lesson.id}`, t, {
     attendance: detail.json.students.map((s: any) => ({ studentId: s.id, status: s.id === s2.id ? "absent" : "present" })),

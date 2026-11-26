@@ -83,7 +83,16 @@ export function Layout() {
   const { pathname } = useLocation();
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 4);
+    // Слушатель висит на каждой странице и срабатывает десятки раз в секунду.
+    // Сравниваем с текущим состоянием, чтобы не будить React на каждый пиксель прокрутки.
+    let last = false;
+    const onScroll = () => {
+      const next = window.scrollY > 4;
+      if (next === last) return;
+      last = next;
+      setScrolled(next);
+    };
+    onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);

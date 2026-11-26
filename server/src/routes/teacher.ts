@@ -215,6 +215,12 @@ teacherRouter.get("/lessons/:id", h((req) => {
   };
 }));
 
+/**
+ * Предел списка в журнале. В классе не бывает больше ~40 учеников, поэтому лишнее — это
+ * попытка прислать огромный массив: без ограничения zod валидирует его до исчерпания памяти.
+ */
+const MAX_JOURNAL_ROWS = 100;
+
 const JournalBody = z.object({
   topicId: z.number().int().positive().optional(),
   homework: z.string().max(500).nullable().optional(),
@@ -223,12 +229,12 @@ const JournalBody = z.object({
   attendance: z.array(z.object({
     studentId: z.number().int().positive(),
     status: z.enum(["present", "absent", "excused", "late"]),
-  })).optional(),
+  })).max(MAX_JOURNAL_ROWS).optional(),
   grades: z.array(z.object({
     studentId: z.number().int().positive(),
     kind: z.enum(["answer", "independent", "control", "homework"]),
     value: z.number().int().min(1, "Оценка от 1 до 10").max(10, "Оценка от 1 до 10").nullable(),
-  })).optional(),
+  })).max(MAX_JOURNAL_ROWS).optional(),
 });
 
 /** Сохранение журнала урока одной транзакцией */
