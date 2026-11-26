@@ -208,6 +208,7 @@ CREATE TABLE IF NOT EXISTS task_attempts (
   student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   score INTEGER NOT NULL,
   total INTEGER NOT NULL,
+  seed INTEGER,
   submitted_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (assignment_id, student_id)
 );
@@ -243,6 +244,14 @@ export function migrate() {
   ensureLessonFlippedColumn();
   ensureQuestionAnswerColumn();
   ensureProfileColumns();
+  ensureTaskAttemptSeedColumn();
+}
+
+/** Задания: seed, по которому перемешаны варианты. Выдаёт сервер, по нему же проверяет ответы. */
+function ensureTaskAttemptSeedColumn() {
+  const cols = all("PRAGMA table_info(task_attempts)");
+  if (cols.some((c) => c.name === "seed")) return;
+  db.exec("ALTER TABLE task_attempts ADD COLUMN seed INTEGER");
 }
 
 /** Профиль: аватарка (data URL), рамка за отметки, витрина значков (JSON) */

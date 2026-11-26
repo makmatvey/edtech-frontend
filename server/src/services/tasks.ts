@@ -7,6 +7,7 @@ import { z } from "zod";
 import { all, get, run } from "../db.js";
 import { HttpError } from "../http.js";
 import { today } from "../calendar.js";
+import { checkTask } from "./task-check.js";
 
 const txt = (max: number, what: string) => z.string().trim().min(1, `Заполните ${what}`).max(max, `${what[0].toUpperCase()}${what.slice(1)} — не длиннее ${max} символов`);
 
@@ -220,38 +221,90 @@ export function studentAssignedTasks(studentId: number, classId: number) {
   });
 }
 
+/**
+ * Копия задания для ученика — без правильных ответов.
+ * Сами ответы нужны только серверу: он проверяет решение (`task-check.ts`) и возвращает разбор.
+ * Для «Теста» скрываем correct, для «Пропусков» — допустимые варианты внутри [квадратных скобок]
+ * (текст остаётся читаемым, но подсказка «[Минск|город]» превращается в «[ ]»).
+ */
+export function publicTaskData(type: TaskType, data: any): any {
+  switch (type) {
+    case "choice":
+      return { ...data, questions: (data.questions ?? []).map((q: any) => ({ ...q, correct: undefined })) };
+    case "gaps":
+      return { ...data, text: typeof data.text === "string" ? data.text.replace(GAP_RE, "[ ]") : data.text };
+    // pairs, order, groups: правильный ответ — это сам порядок/группировка карточек,
+    // её подсказывать нечем, а лишние поля не отдаём.
+    default:
+      return data;
+  }
+}
+
+/**
+ * Задание для решения: сервер выдаёт seed (по нему перемешаны варианты и по нему же
+ * будет проверять ответы) и не отдаёт правильные ответы в браузер.
+ * Раньше балл считал клиент, а `submit` принимал готовые score/total — ученик мог
+ * отправить любой результат, и он попадал учителю.
+ */
 export function studentTaskPlay(studentId: number, classId: number, assignmentId: number) {
   const a = get(`${ASSIGN_SELECT} WHERE a.id = ? AND a.class_id = ?`, assignmentId, classId);
   if (!a) throw new HttpError(404, "Задание не найдено");
-  const attempt = get("SELECT score, total, submitted_at FROM task_attempts WHERE assignment_id = ? AND student_id = ?", assignmentId, studentId);
+  const attempt = get("SELECT score, total, seed, submitted_at FROM task_attempts WHERE assignment_id = ? AND student_id = ?", assignmentId, studentId);
   const data = parseTaskData(a.data);
   if (!data) throw new HttpError(410, "Задание повреждено — попросите учителя открыть его заново");
+  const type = a.type as TaskType;
+  // seed выдаётся один раз и запоминается: перезагрузка страницы не даёт перемешать заново
+  const savedSeed = attempt?.seed == null ? null : Number(attempt.seed);
+  const seed = savedSeed ?? (1 + Math.floor(Math.random() * 1_000_000));
+  if (savedSeed == null) {
+    run(
+      `INSERT INTO task_attempts (assignment_id, student_id, score, total, seed) VALUES (?,?,0,?,?)
+       ON CONFLICT(assignment_id, student_id) DO UPDATE SET seed = COALESCE(task_attempts.seed, excluded.seed)`,
+      assignmentId, studentId, taskSize(type, data), seed,
+    );
+  }
   return {
     assignmentId: a.id as number,
     title: a.title as string,
-    type: a.type as TaskType,
-    data,
+    type,
+    data: publicTaskData(type, data),
+    seed,
     subject: a.subject_id ? { id: a.subject_id as number, name: a.subject_name as string, color: a.subject_color as string } : null,
     dueOn: (a.due_on as string | null) ?? null,
     note: (a.note as string | null) ?? null,
-    done: !!attempt,
-    score: attempt ? Number(attempt.score) : null,
-    total: attempt ? Number(attempt.total) : null,
+    done: attempt?.submitted_at != null,
+    score: attempt?.submitted_at != null ? Number(attempt.score) : null,
+    total: attempt?.submitted_at != null ? Number(attempt.total) : null,
   };
 }
 
-export function submitTaskAttempt(studentId: number, classId: number, assignmentId: number, score: number, total: number) {
-  const a = get("SELECT id FROM task_assignments WHERE id = ? AND class_id = ?", assignmentId, classId);
+/**
+ * Сдача задания: балл считает сервер по присланным ответам, а не клиент.
+ * `answers` — ответы в нейтральной форме, `seed` — тот, что сервер выдал вместе с заданием.
+ */
+export function submitTaskAttempt(studentId: number, classId: number, assignmentId: number, answers: unknown, seed: number) {
+  const a = get(`${ASSIGN_SELECT} WHERE a.id = ? AND a.class_id = ?`, assignmentId, classId);
   if (!a) throw new HttpError(404, "Задание не найдено");
-  if (!Number.isInteger(score) || !Number.isInteger(total) || total < 1 || score < 0 || score > total) {
-    throw new HttpError(400, "Некорректный результат");
-  }
+  const data = parseTaskData(a.data);
+  if (!data) throw new HttpError(410, "Задание повреждено — попросите учителя открыть его заново");
+  const type = a.type as TaskType;
+
+  const attempt = get("SELECT seed FROM task_attempts WHERE assignment_id = ? AND student_id = ?", assignmentId, studentId);
+  const known = attempt?.seed == null ? null : Number(attempt.seed);
+  // проверяем по серверному seed; клиентский принимаем только если своего ещё нет
+  const useSeed = known ?? (Number.isInteger(seed) && seed > 0 ? seed : 1);
+
+  const review = checkTask(type, data, useSeed, answers);
+  if (review.total <= 0) throw new HttpError(400, "В задании нет вопросов для проверки");
+  const { ok, total, perItem } = review;
+
   run(
-    `INSERT INTO task_attempts (assignment_id, student_id, score, total) VALUES (?,?,?,?)
+    `INSERT INTO task_attempts (assignment_id, student_id, score, total, seed, submitted_at) VALUES (?,?,?,?,?, datetime('now'))
      ON CONFLICT(assignment_id, student_id) DO UPDATE SET score = excluded.score, total = excluded.total, submitted_at = datetime('now')`,
-    assignmentId, studentId, score, total,
+    assignmentId, studentId, ok, total, useSeed,
   );
-  return { score, total, done: true };
+  // `ok` — сколько верно (в базе колонка называется score, наружу отдаём единообразно с клиентом)
+  return { ok, total, done: true, perItem };
 }
 
 export const TASK_SELECT = `SELECT t.*, s.name AS subject_name, s.color AS subject_color FROM tasks t LEFT JOIN subjects s ON s.id = t.subject_id`;

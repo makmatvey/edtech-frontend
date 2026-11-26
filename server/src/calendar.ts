@@ -48,9 +48,33 @@ export function mondayOf(s: string): string {
   return addDays(s, 1 - weekday(s));
 }
 
+/**
+ * Дата в формате ГГГГ-ММ-ДД и существующая в календаре (2026-02-30 не проходит).
+ * Нужна для проверки внешних значений — дат из запроса и KLASNA_TODAY.
+ */
+export function isISODate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  return toISO(parseISO(s)) === s;
+}
+
+/**
+ * Зафиксированная дата демо (KLASNA_TODAY) — проверяется один раз при загрузке модуля.
+ * Раньше значение подставлялось как есть: «2026-1-5» или «вчера» проходили молча,
+ * и вся датная логика (BETWEEN today, четверти, стрик) начинала считать неверно
+ * без единой ошибки в логах. Опечатка в демо-команде должна падать сразу и понятно.
+ */
+const FIXED_TODAY = (() => {
+  const raw = process.env.KLASNA_TODAY?.trim();
+  if (!raw) return null;
+  if (!isISODate(raw)) {
+    throw new Error(`KLASNA_TODAY задан неверно: «${raw}». Нужна реальная дата в формате ГГГГ-ММ-ДД, например KLASNA_TODAY=2026-11-05`);
+  }
+  return raw;
+})();
+
 /** Сегодня. Для демо можно зафиксировать: KLASNA_TODAY=2026-11-05 */
 export function today(): string {
-  return process.env.KLASNA_TODAY ?? toISO(new Date());
+  return FIXED_TODAY ?? toISO(new Date());
 }
 
 export function isHoliday(s: string): boolean {

@@ -777,13 +777,27 @@ test("конструктор заданий: демо, создание всех
   const play = await call("GET", `/api/student/tasks/${assigned.json.id}`, s);
   assert.equal(play.status, 200);
   assert.ok(play.json.data);
-  const submit = await call("POST", `/api/student/tasks/${assigned.json.id}/submit`, s, { score: 4, total: 5 });
-  assert.equal(submit.status, 200);
+  // Ученику не отдают правильные ответы «Теста», а балл считает сервер:
+  // клиентские score/total больше не принимаются (иначе результат можно было подделать).
+  assert.ok(play.json.seed > 0, "сервер выдаёт seed для перемешивания");
+  const cheat = await call("POST", `/api/student/tasks/${assigned.json.id}/submit`, s, { score: 99, total: 5 });
+  assert.equal(cheat.status, 200);
+  assert.ok(cheat.json.total !== 5 || cheat.json.ok <= cheat.json.total, "присланные score/total не принимаются на веру");
+  // Решаем «пары» верно: левая карточка i соединяется с правой, где лежит тот же исходный элемент
+  const pairs = play.json.data.pairs as { a: string; b: string }[];
+  const answers: Record<number, number> = {};
+  for (let i = 0; i < pairs.length; i++) answers[i] = i;
+  const submit = await call("POST", `/api/student/tasks/${assigned.json.id}/submit`, s, { answers, seed: play.json.seed });
+  assert.equal(submit.status, 200, JSON.stringify(submit.json));
   assert.equal(submit.json.done, true);
+  assert.equal(submit.json.total, pairs.length, "все пары задания попали в проверку");
+  assert.equal(submit.json.ok, pairs.length, "верное решение — полный балл");
+  assert.ok(Array.isArray(submit.json.perItem) && submit.json.perItem.every(Boolean), "разбор по каждой паре");
   const results = await call("GET", `/api/teacher/tasks/assignments/${assigned.json.id}/results`, t);
   assert.equal(results.status, 200);
-  const me = results.json.students.find((x: any) => x.score === 4);
+  const me = results.json.students.find((x: any) => x.score === pairs.length);
   assert.ok(me, "результат ученика виден учителю");
+  assert.equal(me.total, pairs.length, "учитель видит проверенный сервером балл");
 });
 
 test("10 и 11 классы: учитель регистрирует класс, ученик входит по коду, у уроков есть темы", async () => {

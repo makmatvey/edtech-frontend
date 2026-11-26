@@ -43,7 +43,7 @@ export default function StudentHomework() {
   const [filter, setFilterRaw] = useState<"todo" | "done" | "all">("todo");
   const [check, setCheck] = useState<Item | null>(null);
   const [play, setPlay] = useState<StudentTask | null>(null);
-  const [playData, setPlayData] = useState<{ type: StudentTask["type"]; title: string; data: any; subject: StudentTask["subject"] } | null>(null);
+  const [playData, setPlayData] = useState<{ type: StudentTask["type"]; title: string; data: any; seed?: number; subject: StudentTask["subject"] } | null>(null);
   const [busy, setBusy] = useState<Set<number>>(() => new Set());
   // Задания, отмеченные на этой странице, остаются на месте до смены фильтра — видно галочку и можно передумать
   const [touched, setTouched] = useState<Set<number>>(() => new Set());
@@ -54,7 +54,7 @@ export default function StudentHomework() {
 
   const openTask = async (t: StudentTask) => {
     try {
-      const full = await api<{ type: StudentTask["type"]; title: string; data: any; subject: StudentTask["subject"] }>(`/student/tasks/${t.id}`);
+      const full = await api<{ type: StudentTask["type"]; title: string; data: any; seed?: number; subject: StudentTask["subject"] }>(`/student/tasks/${t.id}`);
       setPlay(t);
       setPlayData(full);
     } catch (e) {
@@ -62,17 +62,24 @@ export default function StudentHomework() {
     }
   };
 
-  const onTaskComplete = useCallback(async (r: { ok: number; total: number }) => {
+  /**
+   * Ответы уходят на сервер, он же считает балл и возвращает разбор для подсветки.
+   * Раньше балл считался здесь и отправлялся готовым — его можно было подделать.
+   */
+  const submitTask = useCallback(async (answers: unknown, seed: number) => {
+    if (!play) throw new ApiError(0, "Задание не открыто");
+    const r = await api<{ ok: number; total: number; perItem: boolean[] }>(`/student/tasks/${play.id}/submit`, {
+      method: "POST", body: { answers, seed },
+    });
+    return r;
+  }, [play]);
+
+  const onTaskComplete = useCallback((r: { ok: number; total: number }) => {
     if (!play) return;
-    try {
-      await api(`/student/tasks/${play.id}/submit`, { method: "POST", body: { score: r.ok, total: r.total } });
-      tasks.setData((d) => d && {
-        items: d.items.map((x) => x.id === play.id ? { ...x, done: true, score: r.ok, total: r.total, submittedAt: new Date().toISOString() } : x),
-      });
-      toast(r.ok === r.total ? "Отлично! Результат сохранён" : `Сохранено: ${r.ok} из ${r.total}`);
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Не получилось сохранить результат", true);
-    }
+    tasks.setData((d) => d && {
+      items: d.items.map((x) => x.id === play.id ? { ...x, done: true, score: r.ok, total: r.total, submittedAt: new Date().toISOString() } : x),
+    });
+    toast(r.ok === r.total ? "Отлично! Результат сохранён" : `Сохранено: ${r.ok} из ${r.total}`);
   }, [play, tasks, toast]);
   const setDone = (id: number, done: boolean) =>
     state.setData((d) => d && { items: d.items.map((x) => (x.lessonId === id ? { ...x, done } : x)) });
@@ -278,6 +285,8 @@ export default function StudentHomework() {
             type={playData.type}
             title={playData.title}
             data={playData.data}
+            seed={playData.seed}
+            submit={submitTask}
             subtitle={playData.subject?.name}
             onComplete={onTaskComplete}
           />

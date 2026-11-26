@@ -1,26 +1,48 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
-import { ArrowDown, ArrowUp, Check, CheckCircle2, GripVertical, Maximize2, Minimize2, RotateCcw, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from "react";
+import { AlertCircle, ArrowDown, ArrowUp, Check, CheckCircle2, GripVertical, Maximize2, Minimize2, RotateCcw, X } from "lucide-react";
 import { TYPE_META, normAnswer, parseGaps, shuffled, type ChoiceData, type GapsData, type GroupsData, type OrderData, type PairsData, type TaskType } from "../lib/tasks";
 
 type Result = { ok: number; total: number } | null;
+
+/**
+ * Проверка решения. Если задана `submit`, ответы уходят на сервер и он возвращает разбор
+ * (`perItem` — верно ли каждое задание). Так работает кабинет ученика: балл считает сервер,
+ * а правильные ответы в браузер вообще не приходят. Без `submit` (редактор, предпросмотр
+ * учителя) проверка идёт локально по данным задания.
+ */
+export type TaskVerdict = { ok: number; total: number; perItem: boolean[] };
+type SubmitFn = (answers: unknown, seed: number) => Promise<TaskVerdict>;
+
 type PlayerProps = {
   type: TaskType; title: string; data: any; subtitle?: string; compact?: boolean;
-  /** Вызывается один раз после «Проверить» — для сдачи назначенного задания */
+  /** Seed перемешивания: у ученика приходит с сервера и должен совпадать с проверкой */
+  seed?: number;
+  /** Отправка ответов на сервер (кабинет ученика). Без неё проверка локальная */
+  submit?: SubmitFn;
+  /** Вызывается один раз после проверки — итог для сохранения */
   onComplete?: (r: { ok: number; total: number }) => void;
 };
 
 /** Проигрыватель интерактивного задания: решить, проверить, начать заново, показать на весь экран. */
-export function TaskPlayer({ type, title, data, subtitle, compact = false, onComplete }: PlayerProps) {
-  const [seed, setSeed] = useState(() => 1 + Math.floor(Math.random() * 1e6));
+export function TaskPlayer({ type, title, data, subtitle, compact = false, seed: seedProp, submit, onComplete }: PlayerProps) {
+  // Со своим seed (ученик) порядок задаёт сервер; в редакторе перемешиваем сами
+  const [localSeed, setLocalSeed] = useState(() => 1 + Math.floor(Math.random() * 1e6));
+  const seed = seedProp ?? localSeed;
   const [result, setResult] = useState<Result>(null);
   const [checkSignal, setCheckSignal] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState(false);
   const dataKey = useMemo(() => JSON.stringify(data), [data]);
   const reported = useRef(false);
+  // Разбор от сервера: верно ли каждое задание. Пока null — подсветку не показываем
+  const [verdict, setVerdict] = useState<{ perItem: boolean[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [fail, setFail] = useState<string | null>(null);
+  // Собирает ответы текущего решения; каждый *Play регистрирует свою функцию
+  const answersOf = useRef<(() => unknown) | null>(null);
 
   // Задание поменялось в редакторе — начинаем заново
-  useEffect(() => { setResult(null); setCheckSignal(0); reported.current = false; }, [dataKey, type]);
+  useEffect(() => { setResult(null); setCheckSignal(0); setVerdict(null); setFail(null); reported.current = false; }, [dataKey, type]);
   useEffect(() => {
     const on = () => setFull(document.fullscreenElement === box.current);
     document.addEventListener("fullscreenchange", on);
@@ -32,12 +54,34 @@ export function TaskPlayer({ type, title, data, subtitle, compact = false, onCom
     onComplete(result);
   }, [result, onComplete]);
 
-  const restart = () => { setSeed((s) => s + 7919); setResult(null); setCheckSignal(0); reported.current = false; };
+  const restart = () => {
+    if (!seedProp) setLocalSeed((s) => s + 7919);
+    setResult(null); setCheckSignal(0); setVerdict(null); setFail(null); reported.current = false;
+  };
+
+  /** «Проверить»: с сервером — ответы уходят на проверку, без него — считаем локально. */
+  const check = async () => {
+    if (busy) return;
+    setFail(null);
+    if (!submit) { setCheckSignal(1); return; }
+    setBusy(true);
+    try {
+      const v = await submit(answersOf.current?.() ?? null, seed);
+      setVerdict({ perItem: v.perItem });
+      setCheckSignal(1);
+      setResult({ ok: v.ok, total: v.total });
+    } catch (e) {
+      setFail(e instanceof Error ? e.message : "Не удалось проверить — попробуйте ещё раз");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const toggleFull = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void box.current?.requestFullscreen?.();
   };
-  const props = { data, seed, checked: checkSignal > 0, onResult: setResult };
+  const props = { data, seed, checked: checkSignal > 0, verdict, onResult: setResult, answersOf };
   const k = `${seed}-${dataKey}`;
 
   return (
@@ -66,7 +110,12 @@ export function TaskPlayer({ type, title, data, subtitle, compact = false, onCom
       </div>
 
       <footer className="tp-foot">
-        {result ? (
+        {fail ? (
+          <div className="tp-result err" role="alert">
+            <AlertCircle size={20} />
+            <span>{fail}</span>
+          </div>
+        ) : result ? (
           <div className={`tp-result ${result.ok === result.total ? "all" : ""}`} role="status">
             {result.ok === result.total ? <CheckCircle2 size={22} /> : <span className="tp-score">{result.ok}/{result.total}</span>}
             <span>{result.ok === result.total ? "Отлично! Всё верно." : `Верно ${result.ok} из ${result.total}. Ошибки подсвечены.`}</span>
@@ -74,7 +123,12 @@ export function TaskPlayer({ type, title, data, subtitle, compact = false, onCom
         ) : <span className="tp-hint">{HINT[type]}</span>}
         <div className="row" style={{ gap: 8, marginLeft: "auto" }}>
           {checkSignal > 0 && <button type="button" className="btn btn-sm" onClick={restart}><RotateCcw size={15} /> Ещё раз</button>}
-          {checkSignal === 0 && <button type="button" className="btn btn-sm btn-primary" onClick={() => setCheckSignal(1)}><Check size={15} /> Проверить</button>}
+          {checkSignal === 0 && (
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => void check()} disabled={busy}>
+              <Check size={15} /> {busy ? "Проверяем…" : "Проверить"}
+            </button>
+          )}
+          {fail && <button type="button" className="btn btn-sm btn-primary" onClick={() => void check()} disabled={busy}><Check size={15} /> Повторить</button>}
         </div>
       </footer>
     </div>
@@ -89,13 +143,43 @@ const HINT: Record<TaskType, string> = {
   groups: "Нажмите на карточку, затем на группу — или перетащите",
 };
 
-type SubProps<D> = { data: D; seed: number; checked: boolean; onResult: (r: Result) => void };
+type SubProps<D> = {
+  data: D; seed: number; checked: boolean;
+  /** Разбор от сервера (кабинет ученика); null — считаем локально по данным задания */
+  verdict: { perItem: boolean[] } | null;
+  onResult: (r: Result) => void;
+  /** Регистрирует функцию, собирающую ответы для отправки на сервер */
+  answersOf: MutableRefObject<(() => unknown) | null>;
+};
 
-/** Сообщить результат родителю, когда нажали «Проверить» */
-function useReport(checked: boolean, compute: () => { ok: number; total: number }, onResult: (r: Result) => void) {
-  const ref = useRef(compute);
-  ref.current = compute;
-  useEffect(() => { if (checked) onResult(ref.current()); }, [checked, onResult]);
+/**
+ * Зарегистрировать ответы для серверной проверки и сообщить локальный результат.
+ * `answers` вызывается только при отправке на сервер, `compute` — только при локальной проверке.
+ */
+function useTask(
+  checked: boolean,
+  answers: () => unknown,
+  local: () => boolean[],
+  { verdict, onResult, answersOf }: Pick<SubProps<never>, "verdict" | "onResult" | "answersOf">,
+) {
+  const ansRef = useRef(answers);
+  ansRef.current = answers;
+  useEffect(() => { answersOf.current = () => ansRef.current(); }, [answersOf]);
+  const localRef = useRef(local);
+  localRef.current = local;
+  const localResults = localRef.current();
+  // Локальная проверка нужна только когда серверной нет (редактор и предпросмотр учителя)
+  const cmpRef = useRef(local);
+  cmpRef.current = local;
+  useEffect(() => {
+    if (checked && !verdict) {
+      const per = cmpRef.current();
+      onResult(per.length ? { ok: per.filter(Boolean).length, total: per.length } : null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checked, verdict, onResult]);
+  /** Верно ли задание i: из разбора сервера, иначе — по локальному сравнению */
+  return (i: number) => (verdict ? verdict.perItem[i] === true : localResults[i] === true);
 }
 
 /** Перевести фокус на элемент (по селектору внутри root) после ближайшей перерисовки — для управления с клавиатуры */
@@ -110,19 +194,26 @@ function useFocusLater(root: RefObject<HTMLElement>) {
 }
 
 /* ───────── Тест ───────── */
-function ChoicePlay({ data, seed, checked, onResult }: SubProps<ChoiceData>) {
+function ChoicePlay({ data, seed, checked, verdict, onResult, answersOf }: SubProps<ChoiceData>) {
   const qs = data.questions;
   const orders = useMemo(() => qs.map((q, qi) => shuffled(q.options.map((_, i) => i), seed + qi * 31)), [qs, seed]);
   const [ans, setAns] = useState<number[][]>(() => qs.map(() => []));
-  const isOk = (qi: number) => {
-    const a = [...(ans[qi] ?? [])].sort(), c = [...qs[qi].correct].sort();
-    return a.length === c.length && a.every((x, i) => x === c[i]);
-  };
-  useReport(checked, () => ({ ok: qs.filter((_, qi) => isOk(qi)).length, total: qs.length }), onResult);
+  // Верные варианты могут отсутствовать (ученику их не отдают) — тогда опираемся на разбор сервера
+  const isOk = useTask(checked, () => ans, () => qs.map((q, qi) => {
+    const c = q.correct;
+    if (!c) return false;
+    const a = [...(ans[qi] ?? [])].sort(), b = [...c].sort();
+    return a.length === b.length && a.every((x, i) => x === b[i]);
+  }), { verdict, onResult, answersOf });
+
+  // Ученику верные варианты не приходят — всё, что о них известно, берём из разбора сервера
+  const correctOf = (q: ChoiceData["questions"][number]) => q.correct ?? [];
+  const isMulti = (q: ChoiceData["questions"][number]) => correctOf(q).length > 1;
 
   const pick = (qi: number, oi: number) => {
     if (checked) return;
-    const multi = qs[qi].correct.length > 1;
+    // Сколько верных — неизвестно, поэтому разрешаем и один, и несколько: клик по выбранному снимает выбор
+    const multi = isMulti(qs[qi]) || (ans[qi]?.includes(oi) ?? false);
     setAns((a) => a.map((x, i) => (i !== qi ? x : multi ? (x.includes(oi) ? x.filter((y) => y !== oi) : [...x, oi]) : [oi])));
   };
 
@@ -131,16 +222,18 @@ function ChoicePlay({ data, seed, checked, onResult }: SubProps<ChoiceData>) {
       {qs.map((q, qi) => (
         <li key={qi} className={checked ? (isOk(qi) ? "ok" : "bad") : ""}>
           <p className="tp-q">{q.q || <span className="muted">Вопрос {qi + 1}</span>}</p>
-          {q.correct.length > 1 && <span className="tp-multi">несколько верных ответов</span>}
-          <div className="tp-opts" role={q.correct.length > 1 ? "group" : "radiogroup"} aria-label={q.q}>
+          {isMulti(q) && <span className="tp-multi">несколько верных ответов</span>}
+          <div className="tp-opts" role={isMulti(q) ? "group" : "radiogroup"} aria-label={q.q}>
             {orders[qi].map((oi) => {
               const on = ans[qi]?.includes(oi);
-              const right = q.correct.includes(oi);
-              const cls = checked ? (right ? (on ? "ok" : "missed") : on ? "bad" : "") : on ? "on" : "";
+              const right = correctOf(q).includes(oi);
+              // Без разбора сервера правильный вариант не подсвечиваем — иначе он выдал бы ответ
+              const showRight = checked && (verdict != null || q.correct != null);
+              const cls = showRight ? (right ? (on ? "ok" : "missed") : on ? "bad" : "") : checked ? (isOk(qi) ? "ok" : "bad") : on ? "on" : "";
               return (
-                <button key={oi} type="button" className={`tp-opt ${cls} ${q.correct.length > 1 ? "multi" : ""}`}
-                  role={q.correct.length > 1 ? "checkbox" : "radio"} aria-checked={!!on} onClick={() => pick(qi, oi)} disabled={checked && !on && !right}>
-                  <span className="tp-mark" aria-hidden>{checked && right ? <Check size={13} strokeWidth={3} /> : checked && on ? <X size={13} strokeWidth={3} /> : null}</span>
+                <button key={oi} type="button" className={`tp-opt ${cls} ${isMulti(q) ? "multi" : ""}`}
+                  role={isMulti(q) ? "checkbox" : "radio"} aria-checked={!!on} onClick={() => pick(qi, oi)} disabled={checked && !on && !right}>
+                  <span className="tp-mark" aria-hidden>{showRight && right && !on ? <Check size={13} strokeWidth={3} /> : checked && on && !isOk(qi) ? <X size={13} strokeWidth={3} /> : null}</span>
                   {q.options[oi] || <span className="muted">Вариант {oi + 1}</span>}
                 </button>
               );
@@ -155,13 +248,14 @@ function ChoicePlay({ data, seed, checked, onResult }: SubProps<ChoiceData>) {
 /* ───────── Найди пару ───────── */
 const PAIR_COLORS = ["#2140c4", "#0e7c86", "#b4232f", "#6a4bd8", "#b86e00", "#2f8f4e", "#c2410c", "#8a5a1f", "#0f6cbd", "#b91c4b", "#4b5563", "#7c3aed"];
 
-function PairsPlay({ data, seed, checked, onResult }: SubProps<PairsData>) {
+function PairsPlay({ data, seed, checked, verdict, onResult, answersOf }: SubProps<PairsData>) {
   const n = data.pairs.length;
   const left = useMemo(() => shuffled([...Array(n).keys()], seed), [n, seed]);
   const right = useMemo(() => shuffled([...Array(n).keys()], seed + 101), [n, seed]);
   const [links, setLinks] = useState<Record<number, number>>({}); // левая пара → правая пара
   const [sel, setSel] = useState<number | null>(null);
-  useReport(checked, () => ({ ok: left.filter((i) => links[i] === i).length, total: n }), onResult);
+  // Связи хранятся по исходным индексам — в таком виде их понимает и сервер
+  const isOk = useTask(checked, () => links, () => left.map((l) => links[l] === l), { verdict, onResult, answersOf });
   const colorOf = (l: number) => PAIR_COLORS[Object.keys(links).map(Number).sort((a, b) => left.indexOf(a) - left.indexOf(b)).indexOf(l) % PAIR_COLORS.length];
   const leftOf = (r: number) => Object.entries(links).find(([, v]) => v === r)?.[0];
   const root = useRef<HTMLDivElement>(null);
@@ -226,10 +320,11 @@ function PairsPlay({ data, seed, checked, onResult }: SubProps<PairsData>) {
   return (
     <div className="tp-pairs" ref={root} onKeyDown={onKeyDown}>
       <div className="tp-col" role="group" aria-label="Левая колонка: выберите карточку">
-        {left.map((l) => {
+        {left.map((l, i) => {
           const linked = links[l] != null;
-          const st = checked ? (links[l] === l ? "ok" : "bad") : "";
-          const label = `${aText(l)}${linked ? `, в паре с «${bText(links[l])}»` : ", без пары"}${checked ? status(links[l] === l) : ""}`;
+          const ok = isOk(i);
+          const st = checked ? (ok ? "ok" : "bad") : "";
+          const label = `${aText(l)}${linked ? `, в паре с «${bText(links[l])}»` : ", без пары"}${checked ? status(ok) : ""}`;
           return (
             <button key={l} type="button" data-pl={l} className={`tp-card ${sel === l ? "sel" : ""} ${linked ? "linked" : ""} ${st}`}
               style={linked ? ({ "--pc": colorOf(l) } as CSSProperties) : undefined} aria-pressed={sel === l} aria-label={label}
@@ -243,8 +338,10 @@ function PairsPlay({ data, seed, checked, onResult }: SubProps<PairsData>) {
       <div className="tp-col" role="group" aria-label="Правая колонка: выберите пару">
         {right.map((r) => {
           const owner = leftOf(r);
-          const st = checked && owner != null ? (Number(owner) === r ? "ok" : "bad") : "";
-          const label = `${bText(r)}${owner != null ? `, в паре с «${aText(Number(owner))}»` : ", без пары"}${checked && owner != null ? status(Number(owner) === r) : ""}`
+          // правая карточка верна, когда её пара слева засчитана
+          const okHere = checked && owner != null ? isOk(left.indexOf(Number(owner))) : false;
+          const st = checked && owner != null ? (okHere ? "ok" : "bad") : "";
+          const label = `${bText(r)}${owner != null ? `, в паре с «${aText(Number(owner))}»` : ", без пары"}${checked && owner != null ? status(okHere) : ""}`
             + (!checked && sel != null ? ` — соединить с «${aText(sel)}»` : !checked && owner != null ? " — нажмите, чтобы разъединить" : "");
           return (
             <button key={r} type="button" data-pr={r} className={`tp-card right ${owner != null ? "linked" : ""} ${sel != null && owner == null ? "target" : ""} ${st}`}
@@ -257,7 +354,7 @@ function PairsPlay({ data, seed, checked, onResult }: SubProps<PairsData>) {
         })}
       </div>
       <p className="sr-only" aria-live="polite" aria-atomic="true">{say}</p>
-      {checked && left.some((l) => links[l] !== l) && (
+      {checked && left.some((_, i) => !isOk(i)) && (
         <div className="tp-answers">
           <b>Правильные пары:</b> {data.pairs.map((p, i) => <span key={i} className="tp-ans">{p.a} — {p.b}</span>)}
         </div>
@@ -267,21 +364,25 @@ function PairsPlay({ data, seed, checked, onResult }: SubProps<PairsData>) {
 }
 
 /* ───────── Пропуски ───────── */
-function GapsPlay({ data, checked, onResult }: SubProps<GapsData>) {
+function GapsPlay({ data, checked, verdict, onResult, answersOf }: SubProps<GapsData>) {
   const parts = useMemo(() => parseGaps(data.text), [data.text]);
   const gaps = parts.filter((p) => p.kind === "gap") as Extract<(typeof parts)[number], { kind: "gap" }>[];
   const [vals, setVals] = useState<string[]>(() => gaps.map(() => ""));
-  const ok = (i: number) => gaps[i].answers.some((a) => normAnswer(a) === normAnswer(vals[i] ?? ""));
-  useReport(checked, () => ({ ok: gaps.filter((_, i) => ok(i)).length, total: gaps.length }), onResult);
+  // Допустимые варианты знает только сервер (ученику в тексте приходит «[ ]»)
+  const localOk = (i: number) => (gaps[i].answers.length > 0 && gaps[i].answers.some((a) => normAnswer(a) === normAnswer(vals[i] ?? "")));
+  const isOk = useTask(checked, () => vals, () => gaps.map((_, i) => localOk(i)), { verdict, onResult, answersOf });
+  /** Подсказку с верным ответом показываем, только если он вообще известен браузеру */
+  const fixOf = (i: number) => (gaps[i].answers.length ? gaps[i].answers[0] : null);
   if (!data.text.trim()) return <p className="muted">Текст задания появится здесь.</p>;
   return (
     <p className="tp-gaps">
       {parts.map((p, k) => p.kind === "text" ? <span key={k}>{p.text}</span> : (
-        <span key={k} className={`tp-gap ${checked ? (ok(p.index) ? "ok" : "bad") : ""}`}>
+        <span key={k} className={`tp-gap ${checked ? (isOk(p.index) ? "ok" : "bad") : ""}`}>
           <input value={vals[p.index] ?? ""} readOnly={checked} aria-label={`Пропуск ${p.index + 1}`}
-            style={{ width: `${Math.max(4, Math.max(...p.answers.map((a) => a.length)) + 2)}ch` }}
+            style={{ width: `${Math.max(4, ...p.answers.map((a) => a.length)) + 2}ch` }}
             onChange={(e) => setVals((v) => v.map((x, i) => (i === p.index ? e.target.value : x)))} />
-          {checked && !ok(p.index) && <span className="tp-fix">{p.answers[0]}</span>}
+          {/* Верный ответ подсказываем только когда он есть в браузере (у ученика его нет — придёт в разборе) */}
+          {checked && !isOk(p.index) && fixOf(p.index) && <span className="tp-fix">{fixOf(p.index)}</span>}
         </span>
       ))}
     </p>
@@ -289,11 +390,12 @@ function GapsPlay({ data, checked, onResult }: SubProps<GapsData>) {
 }
 
 /* ───────── Порядок ───────── */
-function OrderPlay({ data, seed, checked, onResult }: SubProps<OrderData>) {
+function OrderPlay({ data, seed, checked, verdict, onResult, answersOf }: SubProps<OrderData>) {
   const n = data.items.length;
   const [order, setOrder] = useState<number[]>(() => shuffled([...Array(n).keys()], seed));
   const [drag, setDrag] = useState<number | null>(null);
-  useReport(checked, () => ({ ok: order.filter((v, i) => v === i).length, total: n }), onResult);
+  // order[i] — исходный индекс элемента на месте i; верно, когда он совпал со своим местом
+  const isOk = useTask(checked, () => order, () => order.map((v, i) => v === i), { verdict, onResult, answersOf });
   const move = (from: number, to: number) => {
     if (checked || to < 0 || to >= n || from === to) return;
     setOrder((o) => { const a = [...o]; const [x] = a.splice(from, 1); a.splice(to, 0, x); return a; });
@@ -301,7 +403,7 @@ function OrderPlay({ data, seed, checked, onResult }: SubProps<OrderData>) {
   return (
     <ol className="tp-order">
       {order.map((v, i) => (
-        <li key={v} className={`${checked ? (v === i ? "ok" : "bad") : ""} ${drag === i ? "dragging" : ""}`}
+        <li key={v} className={`${checked ? (isOk(i) ? "ok" : "bad") : ""} ${drag === i ? "dragging" : ""}`}
           draggable={!checked}
           onDragStart={(e: DragEvent) => { setDrag(i); e.dataTransfer.effectAllowed = "move"; }}
           onDragOver={(e) => { e.preventDefault(); if (drag != null && drag !== i) { move(drag, i); setDrag(i); } }}
@@ -309,7 +411,7 @@ function OrderPlay({ data, seed, checked, onResult }: SubProps<OrderData>) {
           <span className="tp-n">{i + 1}</span>
           {!checked && <GripVertical size={16} className="tp-grip" aria-hidden />}
           <span className="grow">{data.items[v] || <span className="muted">…</span>}</span>
-          {checked && v !== i && <span className="tp-should">должно быть {v + 1}-м</span>}
+          {checked && !isOk(i) && <span className="tp-should">должно быть {v + 1}-м</span>}
           {!checked && (
             <span className="tp-arrows">
               <button type="button" className="btn btn-ghost btn-icon btn-sm" disabled={i === 0} onClick={() => move(i, i - 1)} aria-label="Выше"><ArrowUp size={15} /></button>
@@ -323,11 +425,12 @@ function OrderPlay({ data, seed, checked, onResult }: SubProps<OrderData>) {
 }
 
 /* ───────── Группы ───────── */
-function GroupsPlay({ data, seed, checked, onResult }: SubProps<GroupsData>) {
+function GroupsPlay({ data, seed, checked, verdict, onResult, answersOf }: SubProps<GroupsData>) {
   const items = useMemo(() => shuffled(data.groups.flatMap((g, gi) => g.items.map((text, ii) => ({ id: `${gi}-${ii}`, text, group: gi }))), seed), [data, seed]);
   const [place, setPlace] = useState<Record<string, number>>({});
   const [sel, setSel] = useState<string | null>(null);
-  useReport(checked, () => ({ ok: items.filter((x) => place[x.id] === x.group).length, total: items.length }), onResult);
+  // place[id] = номер группы; id карточки («gi-ii») стабилен, поэтому ответы понятны серверу как есть
+  const isOk = useTask(checked, () => place, () => items.map((x) => place[x.id] === x.group), { verdict, onResult, answersOf });
   const root = useRef<HTMLDivElement>(null);
   const [say, setSay] = useState(""); // объявления для экранного диктора
   const focusLater = useFocusLater(root);
@@ -363,10 +466,11 @@ function GroupsPlay({ data, seed, checked, onResult }: SubProps<GroupsData>) {
 
   const chip = (x: (typeof items)[number]) => {
     const placed = place[x.id] != null;
-    const label = `${x.text || "…"}${placed ? `, в группе «${gName(place[x.id])}»` : ""}${checked ? (place[x.id] === x.group ? ", верно" : ", неверно") : placed ? " — нажмите, чтобы вернуть" : ""}`;
+    const okHere = isOk(items.indexOf(x));
+    const label = `${x.text || "…"}${placed ? `, в группе «${gName(place[x.id])}»` : ""}${checked ? (okHere ? ", верно" : ", неверно") : placed ? " — нажмите, чтобы вернуть" : ""}`;
     return (
       <button key={x.id} type="button" draggable={!checked} data-chip={x.id}
-        className={`tp-chip ${sel === x.id ? "sel" : ""} ${checked ? (place[x.id] === x.group ? "ok" : "bad") : ""}`}
+        className={`tp-chip ${sel === x.id ? "sel" : ""} ${checked ? (okHere ? "ok" : "bad") : ""}`}
         aria-pressed={placed ? undefined : sel === x.id} aria-label={label}
         onDragStart={(e) => { e.dataTransfer.setData("text/plain", x.id); setSel(x.id); }}
         onClick={(e) => { if (checked) return; if (placed) put(x.id, null, e.detail === 0); else pick(x.id, e.detail === 0); }}>
@@ -400,7 +504,7 @@ function GroupsPlay({ data, seed, checked, onResult }: SubProps<GroupsData>) {
         ))}
       </div>
       <p className="sr-only" aria-live="polite" aria-atomic="true">{say}</p>
-      {checked && items.some((x) => place[x.id] !== x.group) && (
+      {checked && items.some((x) => !isOk(items.indexOf(x))) && (
         <div className="tp-answers"><b>Как верно:</b> {data.groups.map((g, gi) => <span key={gi} className="tp-ans">{g.name}: {g.items.join(", ")}</span>)}</div>
       )}
     </div>

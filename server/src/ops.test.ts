@@ -116,3 +116,29 @@ test("сервер в production без KLASNA_SCHOOL_CODE не запускае
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /KLASNA_SCHOOL_CODE/, r.stderr);
 });
+
+test("дата в формате ГГГГ-ММ-ДД: отсекает неверный формат и несуществующие дни", async () => {
+  const { isISODate } = await import("./calendar.js");
+  assert.ok(isISODate("2026-11-05"), "обычная дата");
+  assert.ok(isISODate("2027-05-30"), "конец учебного года");
+  assert.ok(!isISODate("2026-1-5"), "без ведущих нулей — не ISO");
+  assert.ok(!isISODate("2026-02-30"), "такого дня не существует");
+  assert.ok(!isISODate("2026-13-01"), "нет 13-го месяца");
+  assert.ok(!isISODate("вчера"), "не дата вовсе");
+  assert.ok(!isISODate("2026/11/05"), "другой разделитель");
+  assert.ok(!isISODate(""), "пустая строка");
+});
+
+test("KLASNA_TODAY с опечаткой останавливает сервер, а не ломает даты молча", () => {
+  const serverDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  // Раньше кривое значение подставлялось как есть: «2026-1-5» проходило, и все
+  // сравнения дат (BETWEEN today, четверти, стрик) считались неверно без единой ошибки.
+  for (const bad of ["2026-1-5", "вчера", "2026-02-30"]) {
+    const tmpDb = path.join(os.tmpdir(), `klasna-today-${process.pid}-${Buffer.from(bad).toString("hex").slice(0, 8)}.db`);
+    const env: NodeJS.ProcessEnv = { ...process.env, KLASNA_DB: tmpDb, PORT: "0", KLASNA_TODAY: bad };
+    const r = spawnSync(process.execPath, ["--import", "tsx", "--no-warnings", "src/index.ts"], { cwd: serverDir, env, encoding: "utf8", timeout: 30_000 });
+    for (const f of [tmpDb, `${tmpDb}-wal`, `${tmpDb}-shm`]) fs.rmSync(f, { force: true });
+    assert.notEqual(r.status, 0, `«${bad}» не должно запускать сервер`);
+    assert.match(r.stderr, /KLASNA_TODAY/, `сообщение об ошибке для «${bad}»: ${r.stderr}`);
+  }
+});
