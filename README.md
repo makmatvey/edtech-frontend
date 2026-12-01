@@ -32,8 +32,6 @@ client/src/
 └── main.tsx          # Точка входа, провайдеры
 ```
 
-Кратко о бэкенде в том же репозитории:
-
 ```text
 server/src/
 ├── routes/           # auth, teacher, student, profile
@@ -77,22 +75,6 @@ npm run dev
 | `student` | Ученица 7Б |
 | `student11` | Ученик 11А (доступна подготовка к ЦТ/ЦЭ) |
 
-### Полезные команды
-
-| Команда | Назначение |
-|---------|------------|
-| `npm run seed` | Сбросить базу и заново заполнить демо-данными (сервер остановить) |
-| `npm run db` | Создать или проверить базу без запуска сервера |
-| `npm test` | Тесты API на временной базе |
-| `npm run build` | Сборка `client/dist` и `server/dist` |
-| `npm start` | Production: один процесс на `http://localhost:3001` |
-
 База по умолчанию: `data/klasna.db` (не в git). При первом запуске создаётся и заполняется демо-школой.
-
-Зафиксировать «сегодня» для показа (PowerShell):
-
-```powershell
-$env:KLASNA_TODAY="2026-11-05"; $env:KLASNA_NOW="10:40"; npm run dev
-```
 
 Подробнее: [docs/DEPLOY.md](docs/DEPLOY.md), [docs/SECURITY.md](docs/SECURITY.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
