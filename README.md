@@ -63,8 +63,6 @@ npm run dev
 - API: `http://localhost:3001`
 - Интерфейс: `http://localhost:5173`
 
-На Windows можно запустить двойным кликом по файлу **«Запустить Класну.bat»** в корне проекта.
-
 ### Демо-входы
 
 Пароль для всех: **`demo`**
@@ -74,7 +72,3 @@ npm run dev
 | `teacher` | Учитель математики, классный руководитель 7Б |
 | `student` | Ученица 7Б |
 | `student11` | Ученик 11А (доступна подготовка к ЦТ/ЦЭ) |
-
-База по умолчанию: `data/klasna.db` (не в git). При первом запуске создаётся и заполняется демо-школой.
-
-Подробнее: [docs/DEPLOY.md](docs/DEPLOY.md), [docs/SECURITY.md](docs/SECURITY.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
